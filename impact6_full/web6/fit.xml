@@ -1,0 +1,1 @@
+<mujoco><option cone="elliptic" impratio="7.2800978016098385" timestep="1e-06" gravity="0 0 0"/><default><geom friction=".35 .005 .0001" solref="-30473.6 -63.1857" solimp="0.101063 0.101063 0.001"/></default><worldbody><geom type="box" size=".03 .03 .005" pos="0 0 .005"/><body><freejoint/><geom type="box" mass=".2" size=".015 .011 .008"/></body></worldbody></mujoco>

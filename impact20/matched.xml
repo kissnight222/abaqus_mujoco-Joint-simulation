@@ -1,0 +1,4 @@
+<mujoco><option timestep="1e-6" gravity="0 0 0"/><worldbody>
+ <geom name="pad" type="box" size=".01 .01 .005" pos="0 0 .005"/>
+ <body pos="0 0 .0112"><joint type="slide" axis="0 0 1"/><geom name="plate" type="box" size=".015 .015 .001" mass=".2"/></body>
+ </worldbody><contact><pair geom1="plate" geom2="pad" condim="1" solimp=".95 .95 .001" solref="-190594.05940593962 0"/></contact></mujoco>

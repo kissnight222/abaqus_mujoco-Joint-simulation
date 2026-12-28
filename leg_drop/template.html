@@ -1,0 +1,37 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>单腿触地 · 闭环对照</title><style>
+body{max-width:1160px;margin:auto;padding:20px;background:#eef3f5;color:#163448;font:16px/1.7 "Microsoft YaHei",sans-serif}section,header{background:white;padding:20px;border-radius:16px;margin-bottom:16px}header{background:#102e40;color:white}h1,h2,p{margin:6px 0 12px}small{color:#567080}header small{color:#7ee1cb}.row{display:grid;grid-template-columns:1fr 2fr;gap:18px}canvas{width:100%}#leg{background:#102e40;border-radius:12px}button,select{font:inherit;padding:4px 10px;background:white;border:1px solid #adbdc7;border-radius:7px;color:#163448;cursor:pointer}input{accent-color:#008d83}#t{width:100%}label{display:inline-block;margin:4px;font-size:14px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px;text-align:right}th,td{padding:7px;border-bottom:1px solid #d9e4e8}th{background:#eaf2f3}td:first-child{text-align:left}b{color:#008379}#values{min-height:72px;font-size:14px} @media(max-width:760px){.row{grid-template-columns:1fr}#leg{max-height:400px;object-fit:contain}body{padding:5px}}</style>
+<header><small>LEG DROP　 /　 04 DOF　　 40 ms　 ·　 2 μs 联算　 ·　 1 kHz 控制</small><h1>单腿触地时，控制器怎样改变冲击？</h1>同一条腿、同一落地姿态，分别采用有限元弹性垫和 MuJoCo 本地软接触。两条路径各运行关闭主动控制、柔顺 PD、标准 PD 三个工况。</header>
+<section class=row><div><select id=which></select><canvas id=leg width=440 height=620></canvas><small>侧视运动回放。浅色虚线为初始姿态，黄色箭头为法向力大小示意。垫面按未变形位置显示。</small></div><div>
+<select id=metric></select> <button id=play>播放</button> <button id=peak>所选组峰值附近</button> <b id=stamp></b>
+<div id=keys></div><canvas id=chart width=940 height=430></canvas><input id=t type=range min=0 max=1999 value=397><div id=values></div><small>拖动滑块同步查看动作与曲线。图形每 0.02 ms 采样，表格使用全部 20,000 步。关节力矩是限幅后的控制指令，接触 My 是足部中心处外力矩。</small></div></section>
+<section><h2>六组结果 · 0–40 ms</h2><div style="overflow:auto" id=table></div><small>首触按 Fz &gt; 1 N 判定。冲量为 Fz 的时间积分。下沉量取躯干相对起始位置的最大降幅，力矩峰值取绝对值。末速向上为正。</small><p><b>控制效果</b>　联合解中，柔顺组比标准组峰值降低 6.9%，最大下沉多 6.17 mm。关闭控制时，脚已弹起，躯干仍以 1.60 m/s 下落。<br><b>接触模型影响</b>　标准组两种求解的冲量只差约 1.9%，联合峰值却约为独立 MuJoCo 的 2.02 倍。标准组联合膝矩触及 40 N·m 限幅，独立组未触及。<br><b>数值自检</b>　三组联合仿真的足部竖向位置差均小于 0.003 mm，六组竖向动量平衡最大残差小于 0.00013 N·s。</p></section>
+<section><h2>模型与控制回路</h2>
+<p><b>单腿试验架</b>　5 kg 躯干只能上下移动。大腿、小腿各长 200 mm，质量分别为 1、0.7 kg。足部 120 × 60 × 30 mm，质量 0.35 kg，踝轴穿过足部中心。髋、膝、踝绕世界 Y 轴转动，初始相对角为 −24°、48°、−28°。足底倾角 −4°，最低点离垫 2 mm，整体以 1.5 m/s 下落，重力 9.81 m/s²。</p>
+<p><b>在线联合</b>　Abaqus 计算 192 × 120 × 30 mm 弹性垫与刚性脚的接触，垫底固定，E = 1 MPa，ν = 0.3，密度 1000 kg/m³，α = 40 s⁻¹，压力斜率 10⁹ Pa/m。上一增量的 −RF、−RM → TCP → MuJoCo 足部质心加载 → 关节控制与整腿动力学积分 → 六分量足部速度回传 → Abaqus 推进接触。MuJoCo 本地接触关闭。</p>
+<p><b>独立 MuJoCo</b>　固定箱体配默认软接触，腿、重力、控制周期及初始条件一致。两组滑动摩擦系数均为 0.35。只让足部参与碰撞，没有沿用上一算例的拟合参数。</p>
+<p><b>角度保持</b>　τ = clip[Kp(q₀ − q) − Kd·ω]，每 500 个积分步采样并保持。按髋、膝、踝顺序，标准 Kp = [160,120,60] N·m/rad，Kd = [5,4,1.6] N·m·s/rad，限幅 ±[40,40,20] N·m。柔顺组 Kp 乘 0.35，Kd 乘 √0.35。关闭组只撤掉主动扭矩。各组保留关节阻尼 [0.08,0.06,0.04] 和等效轴惯量 [0.003,0.002,0.001] kg·m²。</p>
+<p><b>边界</b>　参数为演示假设。这里比较的是触地初期，40 ms 时部分工况仍有接触，未验证稳定站立。无电流环、减速器传动或整机平衡模型，不能将控制指令等同于减速器冲击反扭矩。联合解未经实测标定。</p></section>
+<script>
+const [rows,data]=INSERTDATA,$=x=>document.getElementById(x),names=['联合 · 关闭','联合 · 柔顺','联合 · 标准','MuJoCo · 关闭','MuJoCo · 柔顺','MuJoCo · 标准'],cols=['#586980','#009180','#c55018','#586980','#009180','#c55018'],metrics=['法向力 N','切向力 Fx N','足部 My N·m','躯干下沉 mm','躯干速度 m/s','膝关节角 °','踝关节角 °','髋控制力矩 N·m','膝控制力矩 N·m','踝控制力矩 N·m'],active=names.map(()=>true)
+$('table').innerHTML='<table><tr>'+['组别','首触 ms','峰值 N','时刻 ms','冲量 N·s','My N·m','下沉 mm','膝角 °','膝矩 N·m','踝矩 N·m','末速 m/s','末力 N'].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows.map((r,i)=>'<tr><td>'+names[i]+'</td>'+r.slice(1).map(v=>'<td>'+v.toFixed(3)+'</td>').join('')+'</tr>').join('')+'</table>'
+$('keys').innerHTML=names.map((n,i)=>'<label style="color:'+cols[i]+'"><input type=checkbox checked onchange="active['+i+']=this.checked;draw()">'+(i<3?'━ ':'┄ ')+n+'</label>').join('')
+for(let [k,l] of [['which',names],['metric',metrics]]){$(k).innerHTML=l.map(x=>'<option>'+x+'</option>').join('');$(k).onchange=draw}
+$('which').selectedIndex=2
+function draw(){
+let i=+$('t').value,j=$('which').selectedIndex,k=$('metric').selectedIndex,arr=rows.map(r=>data[r[0]][k]),v=data[rows[j][0]].map(a=>a[i]),g=$('chart').getContext('2d'),flat=arr.filter((_,n)=>active[n]).flat(),lo=Math.min(0,...flat),hi=Math.max(0,...flat),x=n=>90+n*.41,y=u=>370-330*(u-lo)/(hi-lo||1)
+$('stamp').textContent=((i+1)*.02).toFixed(2)+' ms'
+$('values').innerHTML=arr.map((a,n)=>active[n]?'<span style="color:'+cols[n]+'">'+names[n]+'　'+a[i].toFixed(3)+'</span>　':'').join('')
+g.clearRect(0,0,940,430);g.font='19px sans-serif';g.fillStyle='#435669'
+for(let m=0;m<=5;m++){let z=lo+(hi-lo)*m/5;g.fillText(z.toFixed(1),5,y(z)+6);g.fillStyle='#dae4e8';g.fillRect(90,y(z),820,1);g.fillStyle='#435669';g.fillText(m*8,x(400*m)-9,405)}g.fillText('ms',860,405)
+arr.forEach((a,n)=>{if(!active[n])return;g.beginPath();g.setLineDash(n<3?[]:[9,7]);g.strokeStyle=cols[n];g.lineWidth=n==j?4:2;a.forEach((w,m)=>g.lineTo(x(m),y(w)));g.stroke()});g.fillRect(x(i),28,1,350)
+let c=$('leg').getContext('2d');c.clearRect(0,0,440,620);c.fillStyle='#187e81';c.fillRect(124,540,192,30)
+function pose(h,a,b,f,ghost){
+let X=220,Y=570-1000*h,K=X-200*Math.sin(a),L=Y+200*Math.cos(a),A=K-200*Math.sin(a+b),B=L+200*Math.cos(a+b)
+c.save();c.globalAlpha=ghost ? .32 : 1;c.lineCap='round';c.lineWidth=ghost?3:23;c.strokeStyle='#8fc9db';if(ghost)c.setLineDash([7,6]);c.beginPath();c.moveTo(X,Y);c.lineTo(K,L);c.lineTo(A,B);c.stroke();c.fillStyle='#72d5be';c.fillRect(X-50,Y-40,100,80);c.save();c.translate(A,B);c.rotate(a+b+f);c.fillStyle='#f78c55';c.fillRect(-60,-15,120,30);c.restore();for(let [u,w] of [[X,Y],[K,L],[A,B]]){c.beginPath();c.arc(u,w,10,0,7);c.fillStyle='#fff';c.fill()}c.restore()
+if(!ghost){let end=B-25-Math.max(0,v[0])*.13;c.fillStyle='#ffd473';c.fillRect(A-2,end,4,B-25-end);if(v[0]>1){c.beginPath();c.moveTo(A,end-9);c.lineTo(A-8,end+6);c.lineTo(A+8,end+6);c.fill()}}}
+pose(.416564,-24*Math.PI/180,48*Math.PI/180,-28*Math.PI/180,true);pose(v[13],v[10],v[11],v[12],false);c.fillStyle='white';c.font='21px sans-serif';c.fillText(names[j]+'    '+v[0].toFixed(1)+' N',22,38)}
+let timer
+$('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='播放'}else{$('play').textContent='暂停';timer=setInterval(()=>{$('t').value=(+$('t').value+5)%2000;draw()},24)}}
+$('peak').onclick=()=>{if(timer)$('play').click();$('t').value=Math.round(rows[$('which').selectedIndex][3]*50)-1;draw()}
+$('t').oninput=draw;draw()
+</script>
