@@ -5,11 +5,35 @@
 <header><div><small>IMPACT LAB　 /　 06 DOF　　 20 ms　 ·　 20,000 次在线交换</small><h1>六自由度斜碰撞与接触参数标定</h1><p>倾斜长方体带着自旋和侧向速度撞击弹性垫。用独立 Abaqus 检查联合求解能否保留碰撞响应，再用联合结果标定独立 MuJoCo，比较力、冲量和回弹运动。</p>
 <div class=cards><article>联合仿真法向峰值<strong>95.714 N</strong>峰值出现在 5.889 ms</article><article>相对独立 Abaqus 的峰值差<strong>+0.033%</strong>两者末次越阈均为 8.963 ms</article><article>法向力曲线误差降幅<strong id=better></strong>修正前后相对联合结果 · 全程 RMSE</article></div></div></header>
 <main>
+<h2>三种求解方式，五组结果</h2><section>
+<p>碰撞时需要回答两个问题：弹性垫给刚体多大的力和力矩？这些载荷又怎样改变刚体下一步的平移与转动？三种方式的区别在于这两部分由谁计算。</p>
+<div class=scroll><table><tr><th>对比项</th><th>独立 Abaqus</th><th>在线联合仿真</th><th>独立 MuJoCo</th></tr>
+<tr><td>刚体质量、惯量与运动积分</td><td>Abaqus 参考点</td><td>MuJoCo 自由关节</td><td>MuJoCo 自由关节</td></tr>
+<tr><td>接触力和摩擦力</td><td>Abaqus</td><td>Abaqus</td><td>MuJoCo 软接触</td></tr>
+<tr><td>垫体</td><td>可变形有限元实体</td><td>可变形有限元实体</td><td>固定箱体，接触约束模拟柔度</td></tr>
+<tr><td>载荷怎样改变运动</td><td>求解器内部更新</td><td>传出力与力矩，传回线速度和角速度</td><td>求解器内部更新</td></tr>
+<tr><td>垫内应力与局部变形</td><td>可输出</td><td>可输出</td><td>无垫体内部场量</td></tr>
+<tr><td>本次用途</td><td>检查联合解的数值基准</td><td>验证双向传递，生成标定目标</td><td>比较修正前后的运动与载荷</td></tr>
+<tr><td>法向峰值 / N</td><td>95.68</td><td>95.71</td><td>19.06 → 42.51 → 69.18</td></tr></table></div>
+<div class=note>先比较独立 Abaqus 与联合解，检查拆分计算带来的误差。再以联合解为目标，对比独立 MuJoCo 的初始箱体、标定箱体、分布式修正三组结果。三组都能脱离 Abaqus 单独运行。</div>
+<a href="#loop">查看双向流程图</a>　·　<a href="#params">查看 MuJoCo 初始与修正参数</a></section>
 <h2><i>01</i>从角点接触到离垫</h2>
 <div class=row><article><canvas id=scene width=920 height=650></canvas><input type=range id=time min=0 max=100 value=29><div class=bar><button id=play>播放</button><button onclick="seek(0)">初始</button><button onclick="seek(1)">触地前</button><button onclick="seek(29)">峰值附近</button><button onclick="seek(45)">离垫后</button><button onclick="seek(100)">末帧</button></div><small>拖动画面旋转视角。垫体显示 ODB 节点位移，刚体用联合解质心与四元数重建，变形按原比例显示。每帧间隔 0.2 ms，峰值请以时程表为准。</small></article>
 <section><h3>初始条件与边界</h3><dl><dt>撞击体</dt><dd>30 × 22 × 16 mm，0.2 kg，均质刚体</dd><dt>初始姿态</dt><dd>固定轴 XYZ 依次转 5°、8°、0°</dd><dt>质心位置</dt><dd>(0, 0, 21.129) mm，最低点间隙 0.2 mm</dd><dt>线速度</dt><dd>(0.25, −0.12, −1) m/s</dd><dt>角速度</dt><dd>(4, −6, 3) rad/s，世界坐标</dd><dt>弹性垫</dt><dd>60 × 60 × 10 mm，底面固定，侧面自由</dd><dt>材料</dt><dd>E = 1 MPa，ν = 0.30，ρ = 1000 kg/m³</dd><dt>接触与阻尼</dt><dd>μ = 0.35，线性压力斜率 10⁹ Pa/m，质量比例阻尼 α = 40 s⁻¹</dd><dt>求解</dt><dd>无重力，世界 Z 向上，步长 1 μs</dd></dl><p class=hint>联合解中，垫顶节点最大下移 2.327 mm。该值是局部位移，不能等同于刚体质心下降量。</p></section></div>
 <h2><i>02</i>每个增量如何交换数据</h2><section>
-<div class=flow>Abaqus / Explicit　<b>垫体变形与摩擦接触</b><br>↓　上一增量质心处 −RF、−RM　 ·　 3 个力 + 3 个力矩　↓<br>VUAMP　⇄　本机 TCP　⇄　Python / MuJoCo<br>↑　下一步世界系线速度 v、角速度 ω　 ·　 6 个速度边界　↑<br>MuJoCo　<b>刚体质量、惯量与自由运动积分</b></div>
+<div class=scroll id=loop><svg viewBox="0 0 1000 510" style="width:100%;min-width:740px;display:block;background:#102d40;border-radius:12px" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="联算流程，上一增量反力取负后发往 MuJoCo，积分后回传速度给 Abaqus，更新接触并循环">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#77e3ce"/></marker></defs>
+<g fill="#1b4559" stroke="#548095"><rect x="40" y="22" width="920" height="58" rx="10"/><rect x="40" y="134" width="320" height="110" rx="10"/><rect x="640" y="134" width="320" height="110" rx="10"/><rect x="640" y="302" width="320" height="100" rx="10"/><rect x="40" y="302" width="320" height="100" rx="10"/></g>
+<g fill="none" stroke="#77e3ce" stroke-width="3" marker-end="url(#arr)"><path d="M200 80V132"/><path d="M360 190H638"/><path d="M800 244V300"/><path d="M640 355H362"/><path d="M200 302V246"/><path d="M200 402V458H352"/></g>
+<g text-anchor="middle" font-size="18" fill="#fff">
+<text x="500" y="58">初始化　两端统一位姿、速度、世界坐标和步长 Δt = 1 μs</text>
+<text x="200" y="166" fill="#78ebd6">① Abaqus · VUAMP 读取传感器</text><text x="200" y="198">上一增量的参考点反力与反力矩</text><text x="200" y="226">取反得到刚体所受载荷</text>
+<text x="500" y="172">TCP　−RF、−RM</text><text x="500" y="220">3 个力 + 3 个力矩</text>
+<text x="800" y="166" fill="#78ebd6">② MuJoCo · 质心加载</text><text x="800" y="198">关闭本地接触，施加六分量载荷</text><text x="800" y="226">mj_step 积分一个时间步</text>
+<text x="800" y="336" fill="#78ebd6">③ Python · 整理速度</text><text x="800" y="373">将局部角速度转到世界坐标系</text>
+<text x="500" y="336">TCP　v、ω</text><text x="500" y="386">3 个线速度 + 3 个角速度</text>
+<text x="200" y="336" fill="#78ebd6">④ Abaqus · 更新接触</text><text x="200" y="366">施加六分量速度边界</text><text x="200" y="390">推进垫体变形，产生新的反力</text>
+<text x="289" y="280" fill="#78ebd6">未满 20 ms</text><text x="642" y="465">达到 20 ms　结束 20,000 次交换，输出时程与场量</text></g></svg></div>
 <p>初始位姿和速度在两端对齐。Abaqus 端用无附加质量的刚性表面与弹性垫接触。MuJoCo 端关闭该刚体的本地碰撞，仅在质心加载返回的力和力矩。自由关节角速度在局部坐标与世界坐标之间转换后回传，驱动下一增量。每步交换一次，存在一个增量的反馈延迟，步内没有反复迭代。</p>
 <p>独立 Abaqus 在刚体参考点直接设置质量和旋转惯量，取消速度驱动。独立 MuJoCo 则用固定长方体表面和软接触近似弹性垫，全部运动在本地积分。三条路径共用刚体质量、主惯量、入射状态及时间窗。</p>
 <div class=note>联合计算的价值在于同时获得弹性垫局部响应与六自由度运动，使接触参数有可追溯的标定目标。本例中独立 Abaqus 已可求解整套模型，两者接近验证了载荷交接精度，不能据此断定联合解比独立 Abaqus 更准确。</div></section>
@@ -18,9 +42,10 @@
 <div id=insight class=note></div></section>
 <h2><i>05</i>标定改善了哪些响应</h2><section><h3>先保留几何，再改变接触面表达</h3>
 <p>默认组保留 μ = 0.35 与 MuJoCo 4.0 默认接触设置。第一轮仍用箱体接触，改用椭圆摩擦锥并调整接触参数。第二轮在底面使用 5 × 5 个半径 1 mm 的无质量球形采样体，关闭原箱体的碰撞，保持箱体质量和惯量；同时重新拟合有效摩擦系数等参数。两轮均独立运行，无在线载荷输入。</p>
-<div class=scroll><table><tr><th>MuJoCo 设置</th><th>默认</th><th>箱体标定</th><th>分布式修正</th></tr>
-<tr><td>solref</td><td>0.02, 1</td><td>−30473.6, −63.1857</td><td>−13267.2, −7.24121</td></tr><tr><td>solimp 前三项</td><td>0.9, 0.95, 0.001</td><td>0.101063, 0.101063, 0.001</td><td>0.00110098, 0.00110098, 0.001</td></tr>
-<tr><td>impratio</td><td>1</td><td>7.28010</td><td>1.97121</td></tr><tr><td>滑动摩擦系数</td><td>0.35</td><td>0.35</td><td>0.44079</td></tr></table></div>
+<h3 id=params>独立 MuJoCo 的初始与修正接触参数</h3>
+<p>下表取自实际加载的 raw.xml、fit.xml 和 trial.xml。初始组已指定滑动摩擦系数 0.35，其余接触求解参数沿用默认值。在线联合仿真关闭 MuJoCo 本地碰撞，下面的参数仅用于独立运行。</p>
+<div class=scroll><table><tr><th>设置</th><th>初始箱体</th><th>箱体标定</th><th>分布式修正</th></tr><tr><td>接触几何</td><td>箱体</td><td>箱体</td><td>底面 5 × 5 球，半径 1 mm</td></tr><tr><td>摩擦锥 cone</td><td>pyramidal</td><td>elliptic</td><td>elliptic</td></tr><tr><td>solref 格式</td><td>时间常数、阻尼比</td><td>负刚度、负阻尼参数</td><td>负刚度、负阻尼参数</td></tr><tr><td>solref</td><td>0.02  1</td><td>−30473.6  −63.1857</td><td>−13267.2  −7.24121</td></tr><tr><td>solimp 起点与终点</td><td>0.9  0.95</td><td>0.101063  0.101063</td><td>0.00110098  0.00110098</td></tr><tr><td>solimp 宽度、中点、幂次</td><td>0.001  0.5  2</td><td>0.001  0.5  2</td><td>0.001  0.5  2</td></tr><tr><td>impratio</td><td>1</td><td>7.280098</td><td>1.971206</td></tr><tr><td>滑动摩擦系数</td><td>0.35</td><td>0.35</td><td>0.440789586</td></tr><tr><td>扭转、滚动摩擦参数</td><td>0.005  0.0001</td><td>0.005  0.0001</td><td>0.005  0.0001</td></tr><tr><td>condim</td><td>3</td><td>3</td><td>3</td></tr><tr><td>margin / gap</td><td>0 / 0</td><td>0 / 0</td><td>0 / 0</td></tr></table></div><div class=note>初始 solref 表示 20 ms 时间常数和阻尼比 1。两组修正改用直接格式，负号用于指定参数格式，不能把数值直接当作垫体的 N/m 刚度或材料阻尼。solimp 两端相同时使用恒定阻抗。condim = 3 只启用法向与两个切向分量，扭转和滚动摩擦参数未参与求解。</div>
+<p>分布式组的 0.44079 是拟合得到的等效滑动摩擦系数。Abaqus 端始终保持 0.35，不能据此认定实际材料摩擦系数发生变化。</p>
 <p>分布式修正将法向峰值从 19.06 N 提高到 69.18 N，但仍低估约 27.7%，峰值提前 0.525 ms。20 ms 的 Y 轴角速度为 +1.11 rad/s，联合解为 −3.40 rad/s。法向响应的改善不足以保证旋转预测正确。</p>
 <details><summary>拟合方法与误差边界</summary><p>以联合解前 9 ms 为目标，用差分进化搜索，随机种子 8。三轴力、线速度、角速度差分别除以 (35,20,95) N、(0.55,0.3,1.75) m/s、(50,50,15) rad/s 后取全部分量均方。箱体和分布式搜索步长分别为 5 和 20 μs，最终统一以 1 μs 复算。负 solref 采用直接刚度与阻尼格式，参数只表示等效接触响应。分布式阻抗接近搜索下界 0.001，且角点球面使首触提前约 13 μs。几何与参数同时调整，无法把全部收益归给单一参数。</p>
 <p>9–20 ms 未参与目标函数，但仍是同一条轨迹。该段角速度矢量 RMSE 从默认的 4.34 增至箱体标定的 12.56、分布式修正的 6.80 rad/s。当前标定优先改善碰撞过程，复用前需加入末态角速度约束并验证多工况。</p></details></section>
